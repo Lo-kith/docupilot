@@ -1,0 +1,262 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum DocumentType {
+  PDF
+  XLSX
+}
+
+enum DocumentStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum ValidationRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum FindingCategory {
+  MISSING_MAINTENANCE
+  OVERDUE_INSPECTION
+  INCORRECT_VALUE
+  CONFLICTING_RECORD
+  MISSING_EVIDENCE
+}
+
+enum FindingSeverity {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum FindingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  MANUAL_REVIEW
+}
+
+enum ActivityStatus {
+  INFO
+  SUCCESS
+  WARNING
+  ERROR
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("ENGINEER")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  documents      Document[]
+  knowledgeBases KnowledgeBase[]
+  conversations  Conversation[]
+  validationRuns ValidationRun[]
+  reports        Report[]
+  activityLogs   ActivityLog[]
+  setting        UserSetting?
+
+  @@index([email])
+}
+
+model UserSetting {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  selectedLlmModel  String   @default("llama3.2:3b")
+  embeddingProvider String   @default("sentence_transformers")
+  embeddingModel    String   @default("all-MiniLM-L6-v2")
+  temperature       Float    @default(0.1)
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Document {
+  id               String         @id @default(cuid())
+  userId           String
+  filename         String
+  originalName     String
+  mimeType         String
+  fileSize         Int
+  documentType     DocumentType
+  storagePath      String
+  processedPath    String?
+  status           DocumentStatus @default(PENDING)
+  errorMessage     String?
+  pageCount        Int            @default(0)
+  sheetCount       Int            @default(0)
+  rowCount         Int            @default(0)
+  chunkCount       Int            @default(0)
+  extractedSummary String?
+  metadataJson     Json?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  knowledgeBaseDocuments KnowledgeBaseDocument[]
+  manualValidationRuns   ValidationRun[]         @relation("ManualDocument")
+  registerValidationRuns ValidationRun[]         @relation("RegisterDocument")
+
+  @@index([userId, createdAt])
+  @@index([userId, status])
+}
+
+model KnowledgeBase {
+  id                String   @id @default(cuid())
+  userId            String
+  name              String
+  description       String?
+  chromaCollection  String   @unique
+  embeddingProvider String   @default("sentence_transformers")
+  embeddingModel    String   @default("all-MiniLM-L6-v2")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documents      KnowledgeBaseDocument[]
+  conversations  Conversation[]
+  validationRuns ValidationRun[]
+
+  @@unique([userId, name])
+  @@index([userId, createdAt])
+}
+
+model KnowledgeBaseDocument {
+  id                String   @id @default(cuid())
+  knowledgeBaseId   String
+  documentId        String
+  indexedChunkCount Int      @default(0)
+  indexedAt         DateTime @default(now())
+
+  knowledgeBase KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  document      Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([knowledgeBaseId, documentId])
+  @@index([documentId])
+}
+
+model Conversation {
+  id              String   @id @default(cuid())
+  userId          String
+  knowledgeBaseId String
+  title           String
+  modelUsed       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  knowledgeBase KnowledgeBase @relation(fields: [knowledgeBaseId], references: [id], onDelete: Cascade)
+  messages      Message[]
+
+  @@index([userId, updatedAt])
+  @@index([knowledgeBaseId])
+}
+
+model Message {
+  id                String      @id @default(cuid())
+  conversationId    String
+  role              MessageRole
+  content           String
+  citationsJson     Json?
+  retrievalInfoJson Json?
+  createdAt         DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model ValidationRun {
+  id                 String              @id @default(cuid())
+  userId             String
+  name               String
+  manualDocumentId   String
+  registerDocumentId String
+  knowledgeBaseId    String?
+  status             ValidationRunStatus @default(RUNNING)
+  totalFindings      Int                 @default(0)
+  summaryJson        Json?
+  createdAt          DateTime            @default(now())
+  completedAt        DateTime?
+
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  manualDocument   Document            @relation("ManualDocument", fields: [manualDocumentId], references: [id], onDelete: Cascade)
+  registerDocument Document            @relation("RegisterDocument", fields: [registerDocumentId], references: [id], onDelete: Cascade)
+  knowledgeBase    KnowledgeBase?      @relation(fields: [knowledgeBaseId], references: [id], onDelete: SetNull)
+  findings         ValidationFinding[]
+  reports          Report[]
+
+  @@index([userId, createdAt])
+}
+
+model ValidationFinding {
+  id                  String          @id @default(cuid())
+  validationRunId     String
+  category            FindingCategory
+  severity            FindingSeverity
+  assetName           String
+  requirementText     String
+  actualRecordText    String
+  differenceText      String
+  sourceReferenceJson Json
+  aiExplanation       String
+  status              FindingStatus   @default(PENDING)
+  reviewerNotes       String?
+  reviewedAt          DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  validationRun ValidationRun @relation(fields: [validationRunId], references: [id], onDelete: Cascade)
+
+  @@index([validationRunId, status])
+  @@index([validationRunId, category])
+}
+
+model Report {
+  id              String   @id @default(cuid())
+  userId          String
+  validationRunId String
+  title           String
+  summaryJson     Json
+  createdAt       DateTime @default(now())
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  validationRun ValidationRun @relation(fields: [validationRunId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model ActivityLog {
+  id          String         @id @default(cuid())
+  userId      String
+  action      String
+  entityType  String
+  entityId    String?
+  status      ActivityStatus @default(INFO)
+  detailsJson Json?
+  createdAt   DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([action])
+}

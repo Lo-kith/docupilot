@@ -18,6 +18,13 @@ class Settings(BaseSettings):
     ollama_embedding_model: str = "nomic-embed-text"
     ollama_timeout_seconds: float = 60.0
 
+    # Minimum cosine similarity for a retrieved chunk to count as evidence.
+    # Short queries and narrow documents (e.g. resumes) often score ~0.10-0.25.
+    # Measured on this corpus: relevant ("name", "skills") ~0.15-0.28, while
+    # off-topic ("nuclear reactor", "weather") lands ~0.02-0.09, so 0.10 keeps
+    # relevant short questions answerable without letting noise through.
+    min_relevance_score: float = 0.10
+
     # Local storage and vector DB paths
     chroma_persist_dir: str = "../storage/chroma"
     storage_root: str = "../storage"

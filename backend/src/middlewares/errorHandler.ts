@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { MulterError } from "multer";
 import { ZodError } from "zod";
 import { logger } from "../utils/logger";
 import { sendError } from "../utils/apiResponse";
@@ -45,6 +46,14 @@ export function errorHandler(
       issues: error.issues,
     });
     return sendError(res, 400, "Request validation failed", "VALIDATION_ERROR", error.flatten());
+  }
+
+  if (error instanceof MulterError) {
+    const message =
+      error.code === "LIMIT_FILE_SIZE"
+        ? "Uploaded file exceeds the maximum allowed size."
+        : error.message;
+    return sendError(res, 400, message, "UPLOAD_ERROR");
   }
 
   const unexpectedMessage = error instanceof Error ? error.message : "Unknown server error";
