@@ -1,5 +1,7 @@
 import axios from "axios";
+import Redis from "ioredis";
 import { envConfig } from "../config/env";
+import { prisma } from "../config/prisma";
 import { logger } from "../utils/logger";
 
 export interface DownstreamServiceStatus {
@@ -19,16 +21,58 @@ export interface SystemHealthReport {
   };
 }
 
+async function checkPostgresHealth(): Promise<DownstreamServiceStatus> {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return {
+      status: "reachable",
+      detail: "Connected to PostgreSQL via Prisma.",
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Database ping failed";
+    logger.warn("PostgreSQL health check failed", { error: message });
+    return {
+      status: "unreachable",
+      detail: `PostgreSQL unreachable: ${message}`,
+    };
+  }
+}
+
+export async function checkRedisReachability(): Promise<DownstreamServiceStatus> {
+  const client = new Redis(envConfig.REDIS_URL, {
+    lazyConnect: true,
+    connectTimeout: 1200,
+    maxRetriesPerRequest: 0,
+    retryStrategy: () => null,
+  });
+  client.on("error", () => {
+    // Handled explicitly during connect/ping
+  });
+
+  try {
+    await client.connect();
+    const pong = await client.ping();
+    await client.quit();
+    return {
+      status: "reachable",
+      detail: `Connected to Redis (${pong}) at ${envConfig.REDIS_URL}.`,
+    };
+  } catch {
+    client.disconnect();
+    return {
+      status: "unreachable",
+      detail: `Redis offline at ${envConfig.REDIS_URL} (in-process fallback active).`,
+    };
+  }
+}
+
 export async function getSystemHealth(): Promise<SystemHealthReport> {
   const uptimeSeconds = Math.floor(process.uptime());
 
-  const databaseStatus: DownstreamServiceStatus = envConfig.DATABASE_URL
-    ? { status: "configured", detail: "DATABASE_URL is configured (connection pool added in Phase 2)" }
-    : { status: "not_configured", detail: "DATABASE_URL is not set in environment" };
-
-  const redisStatus: DownstreamServiceStatus = envConfig.REDIS_URL
-    ? { status: "configured", detail: `REDIS_URL configured at ${envConfig.REDIS_URL}` }
-    : { status: "not_configured", detail: "REDIS_URL is not set in environment" };
+  const [databaseStatus, redisStatus] = await Promise.all([
+    checkPostgresHealth(),
+    checkRedisReachability(),
+  ]);
 
   let aiEngineStatus: DownstreamServiceStatus & { data?: Record<string, unknown> };
 
@@ -53,7 +97,10 @@ export async function getSystemHealth(): Promise<SystemHealthReport> {
     };
   }
 
-  const overallStatus = aiEngineStatus.status === "reachable" ? "ok" : "degraded";
+  const overallStatus =
+    databaseStatus.status === "reachable" && aiEngineStatus.status === "reachable"
+      ? "ok"
+      : "degraded";
 
   return {
     service: "docupilot-backend",
