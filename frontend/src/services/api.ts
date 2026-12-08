@@ -112,7 +112,12 @@ export const knowledgeBaseApi = {
     await apiClient.delete(`/knowledge-bases/${id}`);
   },
   async attachDocument(knowledgeBaseId: string, documentId: string): Promise<void> {
-    await apiClient.post(`/knowledge-bases/${knowledgeBaseId}/documents`, { documentId });
+    // Indexing generates embeddings and may take a while on first model load.
+    await apiClient.post(
+      `/knowledge-bases/${knowledgeBaseId}/documents`,
+      { documentId },
+      { timeout: 120000 }
+    );
   },
   async detachDocument(knowledgeBaseId: string, documentId: string): Promise<void> {
     await apiClient.delete(`/knowledge-bases/${knowledgeBaseId}/documents/${documentId}`);
@@ -124,7 +129,8 @@ export const knowledgeBaseApi = {
   ): Promise<{ results: SemanticSearchResult[] }> {
     const res = await apiClient.post<ApiResponse<{ results: SemanticSearchResult[] }>>(
       `/knowledge-bases/${knowledgeBaseId}/search`,
-      { query, topK }
+      { query, topK },
+      { timeout: 60000 }
     );
     return res.data.data;
   },
@@ -158,7 +164,7 @@ export const aiApi = {
         userMessage: ChatMessage;
         assistantMessage: ChatMessage;
       }>
-    >("/ai/chat", payload);
+    >("/ai/chat", payload, { timeout: 120000 });
     return res.data.data;
   },
 };
@@ -177,7 +183,10 @@ export const validationApi = {
     manualDocumentId: string;
     registerDocumentId: string;
   }): Promise<ValidationRunItem> {
-    const res = await apiClient.post<ApiResponse<ValidationRunItem>>("/validation/run", payload);
+    // Validation compares documents via the AI engine and can exceed the default timeout.
+    const res = await apiClient.post<ApiResponse<ValidationRunItem>>("/validation/run", payload, {
+      timeout: 120000,
+    });
     return res.data.data;
   },
   async reviewFinding(

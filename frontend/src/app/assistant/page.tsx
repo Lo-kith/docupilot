@@ -4,8 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Bot,
-  FileSpreadsheet,
-  FileText,
   MessageSquarePlus,
   Send,
   Trash2,
@@ -229,7 +227,6 @@ export default function AssistantPage() {
           ) : (
             messages.map((msg) => {
               const isUser = msg.role === "USER";
-              const citations = msg.citationsJson ?? [];
               const retrieval = msg.retrievalInfoJson;
 
               return (
@@ -256,69 +253,6 @@ export default function AssistantPage() {
                     )}
 
                     <div className="whitespace-pre-wrap">{msg.content}</div>
-
-                    {!isUser && retrieval && (
-                      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 text-[11px] text-slate-500">
-                        <span>
-                          Confidence:{" "}
-                          <strong className="text-slate-700 uppercase">
-                            {retrieval.confidence}
-                          </strong>
-                        </span>
-                        <span>·</span>
-                        <span>
-                          Retrieved: {retrieval.retrieved_count} passage(s) · Relevant:{" "}
-                          {retrieval.relevant_count ?? 0}
-                        </span>
-                        <span>·</span>
-                        <span>Model: {retrieval.llm_model}</span>
-                        <span>·</span>
-                        <span>
-                          Ollama:{" "}
-                          {retrieval.ollama_used
-                            ? "Connected"
-                            : retrieval.found_in_documents
-                              ? "Fallback evidence (offline)"
-                              : "Not used (insufficient evidence)"}
-                        </span>
-                      </div>
-                    )}
-
-                    {!isUser && citations.length > 0 && (
-                      <div className="space-y-2 pt-1">
-                        <p className="text-[11px] font-semibold text-slate-600">
-                          Source Citations ({citations.length})
-                        </p>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                          {citations.map((cite) => (
-                            <div
-                              key={cite.chunk_id}
-                              className="rounded border border-slate-200 bg-white p-2.5 text-[11px]"
-                            >
-                              <div className="flex items-center justify-between gap-2 font-medium text-slate-900">
-                                <span className="flex items-center gap-1 truncate">
-                                  {cite.document_type === "PDF" ? (
-                                    <FileText className="h-3 w-3 text-blue-600 shrink-0" />
-                                  ) : (
-                                    <FileSpreadsheet className="h-3 w-3 text-emerald-600 shrink-0" />
-                                  )}
-                                  [Source {cite.source_index}] {cite.filename}
-                                </span>
-                                <span className="text-blue-700 shrink-0">
-                                  {(cite.score * 100).toFixed(0)}%
-                                </span>
-                              </div>
-                              <p className="text-[10px] text-slate-500 mt-0.5">
-                                {cite.document_type === "PDF"
-                                  ? `PDF Page ${cite.page_number ?? "-"}`
-                                  : `Sheet '${cite.sheet_name ?? "-"}', Row ${cite.row_number ?? "-"}`}
-                              </p>
-                              <p className="text-slate-600 mt-1 line-clamp-3">{cite.excerpt}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
                   </div>
 
                   {isUser && (
@@ -329,6 +263,30 @@ export default function AssistantPage() {
                 </div>
               );
             })
+          )}
+
+          {isSending && (
+            <div className="flex gap-3">
+              <div className="h-7 w-7 rounded-md bg-blue-50 border border-blue-200 flex items-center justify-center shrink-0">
+                <Bot className="h-4 w-4 text-blue-600" />
+              </div>
+              <div className="rounded-lg rounded-tl-sm bg-slate-50 border border-slate-200 px-4 py-3.5">
+                <div className="flex items-center gap-1.5" aria-label="AI is typing">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce"
+                    style={{ animationDelay: "0ms" }}
+                  />
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce"
+                    style={{ animationDelay: "150ms" }}
+                  />
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-slate-400 animate-bounce"
+                    style={{ animationDelay: "300ms" }}
+                  />
+                </div>
+              </div>
+            </div>
           )}
         </div>
 

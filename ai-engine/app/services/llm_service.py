@@ -23,7 +23,9 @@ Rules:
 2. Cite sources inline using [Source N] matching the provided excerpts.
 3. If the provided excerpts do not contain enough evidence to answer the question, reply clearly:
    "I could not find sufficient information in the uploaded documents to answer this question."
-4. Keep answers concise, technical, and actionable for maintenance engineers."""
+4. When asked for a name, email, phone, location, or other contact/profile detail, return the exact
+   value found in the excerpts (do not answer with the assistant's own name).
+5. Keep answers concise, technical, and actionable for maintenance engineers."""
 
 
 def _format_source_header(index: int, item: SearchResultItem) -> str:
@@ -74,23 +76,6 @@ class GroundedRagService:
         relevant_chunks = [c for c in retrieved_chunks if c.score >= min_score]
         found, confidence, top_score = _compute_confidence(retrieved_chunks, min_score)
 
-        citations = [
-            CitationItem(
-                source_index=idx,
-                chunk_id=item.chunk_id,
-                document_id=item.document_id,
-                filename=item.filename,
-                document_type=item.document_type,
-                page_number=item.page_number,
-                sheet_name=item.sheet_name,
-                row_number=item.row_number,
-                row_end=item.row_end,
-                score=item.score,
-                excerpt=item.content[:400],
-            )
-            for idx, item in enumerate(relevant_chunks, start=1)
-        ]
-
         if not found or not relevant_chunks:
             return {
                 "answer": (
@@ -110,9 +95,32 @@ class GroundedRagService:
                 ),
             }
 
+        # The query is on-topic, so pass the full retrieved passage set to the model.
+        # Narrow documents (e.g. a resume) often place key facts such as a name or
+        # contact detail in a chunk that scores just below the threshold for short
+        # identity questions like "name" or "who are you".
+        context_chunks = retrieved_chunks
+
+        citations = [
+            CitationItem(
+                source_index=idx,
+                chunk_id=item.chunk_id,
+                document_id=item.document_id,
+                filename=item.filename,
+                document_type=item.document_type,
+                page_number=item.page_number,
+                sheet_name=item.sheet_name,
+                row_number=item.row_number,
+                row_end=item.row_end,
+                score=item.score,
+                excerpt=item.content[:400],
+            )
+            for idx, item in enumerate(context_chunks, start=1)
+        ]
+
         context_blocks = [
             f"{_format_source_header(idx, chunk)}\n{chunk.content}"
-            for idx, chunk in enumerate(relevant_chunks, start=1)
+            for idx, chunk in enumerate(context_chunks, start=1)
         ]
         context_text = "\n\n---\n\n".join(context_blocks)
 
@@ -160,7 +168,7 @@ class GroundedRagService:
             logger.warning("Ollama unavailable during RAG chat (%s): %s", target_model, exc)
             fallback_summary = "\n".join(
                 f"- {_format_source_header(c.source_index, item)} {item.content[:220]}..."
-                for c, item in zip(citations[:3], relevant_chunks[:3])
+                for c, item in zip(citations[:3], context_chunks[:3])
             )
             return {
                 "answer": (

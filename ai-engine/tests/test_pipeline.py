@@ -140,7 +140,7 @@ def test_grounded_rag_accepts_borderline_relevance_by_default() -> None:
             filename="resume.pdf",
             document_type="PDF",
             content="Frontend Developer with React and TypeScript experience.",
-            score=0.20,
+            score=0.11,
             page_number=1,
         )
     ]
