@@ -16,8 +16,6 @@ from app.services.ollama_client import (
 
 logger = logging.getLogger(__name__)
 
-MIN_RELEVANCE_SCORE = 0.22
-
 SYSTEM_PROMPT = """You are DocuPilot AI, an enterprise industrial maintenance assistant.
 Answer the user's question strictly using ONLY the provided document excerpts.
 Rules:
@@ -41,11 +39,13 @@ def _format_source_header(index: int, item: SearchResultItem) -> str:
     return f"[Source {index}: {item.filename}]"
 
 
-def _compute_confidence(results: list[SearchResultItem]) -> tuple[bool, str, float | None]:
+def _compute_confidence(
+    results: list[SearchResultItem], min_score: float
+) -> tuple[bool, str, float | None]:
     if not results:
         return False, "none", None
     top_score = max(item.score for item in results)
-    if top_score < MIN_RELEVANCE_SCORE:
+    if top_score < min_score:
         return False, "none", top_score
     if top_score >= 0.65:
         return True, "high", top_score
@@ -70,8 +70,9 @@ class GroundedRagService:
     ) -> dict[str, Any]:
         """Generate a citation-backed response using only retrieved passages."""
         target_model = llm_model or self.settings.ollama_llm_model
-        relevant_chunks = [c for c in retrieved_chunks if c.score >= MIN_RELEVANCE_SCORE]
-        found, confidence, top_score = _compute_confidence(retrieved_chunks)
+        min_score = self.settings.min_relevance_score
+        relevant_chunks = [c for c in retrieved_chunks if c.score >= min_score]
+        found, confidence, top_score = _compute_confidence(retrieved_chunks, min_score)
 
         citations = [
             CitationItem(
@@ -94,14 +95,15 @@ class GroundedRagService:
             return {
                 "answer": (
                     "I could not find relevant information in the selected knowledge base documents "
-                    "to answer your question. Verify that the relevant manuals or maintenance registers "
-                    "are indexed in this collection."
+                    "to answer this question. Try rephrasing the question, or verify that the relevant "
+                    "documents are indexed in this collection."
                 ),
                 "citations": [],
                 "retrieval_info": RetrievalInfo(
                     found_in_documents=False,
                     confidence="none",
                     retrieved_count=len(retrieved_chunks),
+                    relevant_count=len(relevant_chunks),
                     top_score=top_score,
                     llm_model=target_model,
                     ollama_used=False,
@@ -147,7 +149,8 @@ class GroundedRagService:
                 "retrieval_info": RetrievalInfo(
                     found_in_documents=True,
                     confidence=confidence,  # type: ignore[arg-type]
-                    retrieved_count=len(relevant_chunks),
+                    retrieved_count=len(retrieved_chunks),
+                    relevant_count=len(relevant_chunks),
                     top_score=top_score,
                     llm_model=target_model,
                     ollama_used=True,
@@ -169,7 +172,8 @@ class GroundedRagService:
                 "retrieval_info": RetrievalInfo(
                     found_in_documents=True,
                     confidence=confidence,  # type: ignore[arg-type]
-                    retrieved_count=len(relevant_chunks),
+                    retrieved_count=len(retrieved_chunks),
+                    relevant_count=len(relevant_chunks),
                     top_score=top_score,
                     llm_model=target_model,
                     ollama_used=False,

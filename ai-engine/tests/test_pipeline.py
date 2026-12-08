@@ -123,7 +123,45 @@ def test_grounded_rag_returns_not_found_when_no_evidence() -> None:
         )
     )
     assert reply["retrieval_info"].found_in_documents is False
+    assert reply["retrieval_info"].relevant_count == 0
+    assert reply["retrieval_info"].retrieved_count == 1
     assert reply["citations"] == []
+
+
+def test_grounded_rag_accepts_borderline_relevance_by_default() -> None:
+    """The default 0.15 threshold answers borderline chunks (e.g. short queries)."""
+    import asyncio
+
+    rag = GroundedRagService()
+    borderline_chunks = [
+        SearchResultItem(
+            chunk_id="c3",
+            document_id="d2",
+            filename="resume.pdf",
+            document_type="PDF",
+            content="Frontend Developer with React and TypeScript experience.",
+            score=0.20,
+            page_number=1,
+        )
+    ]
+
+    with patch.object(
+        rag.ollama_client,
+        "generate_chat_completion",
+        new=AsyncMock(return_value={"message": {"content": "Frontend Developer [Source 1]"}}),
+    ):
+        reply = asyncio.run(
+            rag.answer_question(
+                question="role",
+                retrieved_chunks=borderline_chunks,
+                history=[],
+            )
+        )
+
+    assert reply["retrieval_info"].found_in_documents is True
+    assert reply["retrieval_info"].relevant_count == 1
+    assert reply["retrieval_info"].ollama_used is True
+    assert len(reply["citations"]) == 1
 
 
 def test_grounded_rag_surfaces_citations_when_ollama_offline() -> None:

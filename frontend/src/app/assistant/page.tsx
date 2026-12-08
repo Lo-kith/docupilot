@@ -266,12 +266,20 @@ export default function AssistantPage() {
                           </strong>
                         </span>
                         <span>·</span>
-                        <span>Retrieved: {retrieval.retrieved_count} passage(s)</span>
+                        <span>
+                          Retrieved: {retrieval.retrieved_count} passage(s) · Relevant:{" "}
+                          {retrieval.relevant_count ?? 0}
+                        </span>
                         <span>·</span>
                         <span>Model: {retrieval.llm_model}</span>
                         <span>·</span>
                         <span>
-                          Ollama: {retrieval.ollama_used ? "Connected" : "Fallback evidence"}
+                          Ollama:{" "}
+                          {retrieval.ollama_used
+                            ? "Connected"
+                            : retrieval.found_in_documents
+                              ? "Fallback evidence (offline)"
+                              : "Not used (insufficient evidence)"}
                         </span>
                       </div>
                     )}

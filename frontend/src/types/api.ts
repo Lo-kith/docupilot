@@ -118,6 +118,7 @@ export interface RetrievalInfo {
   found_in_documents: boolean;
   confidence: "high" | "medium" | "low" | "none";
   retrieved_count: number;
+  relevant_count?: number;
   top_score: number | null;
   llm_model: string;
   ollama_used: boolean;

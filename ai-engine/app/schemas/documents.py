@@ -162,6 +162,7 @@ class RetrievalInfo(BaseModel):
     found_in_documents: bool
     confidence: Literal["high", "medium", "low", "none"]
     retrieved_count: int
+    relevant_count: int = 0
     top_score: float | None = None
     llm_model: str
     ollama_used: bool

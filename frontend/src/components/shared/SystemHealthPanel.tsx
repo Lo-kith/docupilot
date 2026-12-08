@@ -101,6 +101,8 @@ export function SystemHealthPanel() {
 
   const aiEngine = health?.dependencies.aiEngine;
   const ollama = aiEngine?.data?.ollama;
+  const database = health?.dependencies.database;
+  const databaseReachable = database?.status === "reachable";
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg p-5">
@@ -163,17 +165,15 @@ export function SystemHealthPanel() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-medium text-slate-900">
                 <Database className="h-4 w-4 text-blue-600" />
-                PostgreSQL &amp; Redis
+                PostgreSQL
               </div>
               <StatusBadge
-                variant={
-                  health.dependencies.database.status === "configured" ? "success" : "warning"
-                }
-                label={health.dependencies.database.status}
+                variant={databaseReachable ? "success" : "warning"}
+                label={database?.status ?? "unknown"}
               />
             </div>
             <p className="text-xs text-slate-600 mt-2">
-              {health.dependencies.database.detail}
+              {database?.detail}
             </p>
           </div>
 
