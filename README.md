@@ -45,7 +45,10 @@ docupilot/
 - **Activity Logs (`/activity`, `/api/activity`):** Filterable chronological audit log.
 - **Settings (`/settings`, `/api/settings`):** Ollama connection & installed model inspector, LLM & embedding model configuration, and system health diagnostics.
 
----
+## UI
+![alt text](image.png)
+![alt text](image-1.png)
+![alt text](image-2.png)
 
 ## Running Locally
 
